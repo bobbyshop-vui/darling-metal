@@ -27,3 +27,14 @@ MDLVertexDescriptor* MTKModelIOVertexDescriptorFromMetal(MTLVertexDescriptor* me
 	NSLog(@"MTKModelIOVertexDescriptorFromMetal: ModelIO is not implemented in Darling, so there is no descriptor to return");
 	abort();
 }
+
+MDLVertexDescriptor* MTKModelIOVertexDescriptorFromMetalWithError(MTLVertexDescriptor* metalDescriptor, NSError** error)
+{
+	return MTKModelIOVertexDescriptorFromMetal(metalDescriptor);
+}
+
+MTLVertexDescriptor* MTKMetalVertexDescriptorFromModelIOWithError(MDLVertexDescriptor* modelIODescriptor, NSError** error)
+{
+	NSLog(@"MTKMetalVertexDescriptorFromModelIOWithError: ModelIO is not implemented in Darling, so there is no descriptor to return");
+	abort();
+}

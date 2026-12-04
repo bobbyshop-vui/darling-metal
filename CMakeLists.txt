@@ -125,12 +125,14 @@ add_framework(Metal
 		src/Metal/MTLSamplerDescriptor.mm
 		src/Metal/MTLSamplerState.mm
 		src/Metal/MTLSharedEvent.mm
+		src/Metal/MTLStageInputOutputDescriptor.mm
 		src/Metal/MTLStencilDescriptor.mm
 		src/Metal/MTLTexture.mm
 		src/Metal/MTLTextureDescriptor.mm
 		src/Metal/MTLTileRenderPipeline.mm
 		src/Metal/MTLVertexDescriptor.mm
 		src/Metal/Metal.mm
+		src/Metal/XcodeLazySymbols.mm
 
 	DEPENDENCIES
 		system
