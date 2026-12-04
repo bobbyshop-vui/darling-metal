@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Darling Developers
 // SPDX-License-Identifier: MPL-2.0
 
-#import <Metal/MTLTypesInternal.h>
 #import <Metal/MTLRenderPipelineInternal.h>
-#import <Metal/MTLVertexDescriptorInternal.h>
 #import <Metal/stubs.h>
 #import <Metal/MTLLibraryInternal.h>
 #import <Metal/MTLPipelineInternal.h>
@@ -25,6 +23,7 @@
 @synthesize colorAttachments = _colorAttachments;
 @synthesize depthAttachmentPixelFormat = _depthAttachmentPixelFormat;
 @synthesize stencilAttachmentPixelFormat = _stencilAttachmentPixelFormat;
+@synthesize sampleCount = _sampleCount;
 @synthesize alphaToCoverageEnabled = _alphaToCoverageEnabled;
 @synthesize alphaToOneEnabled = _alphaToOneEnabled;
 @synthesize rasterizationEnabled = _rasterizationEnabled;
@@ -50,49 +49,25 @@
 
 - (void)_doInit
 {
-	_vertexFunction = nil;
-	_fragmentFunction = nil;
 	_maxVertexCallStackDepth = 1;
 	_maxFragmentCallStackDepth = 1;
-	_vertexDescriptor = [MTLVertexDescriptor new];
 	_vertexBuffers = [MTLPipelineBufferDescriptorArray new];
 	_fragmentBuffers = [MTLPipelineBufferDescriptorArray new];
 	_colorAttachments = [MTLRenderPipelineColorAttachmentDescriptorArray new];
 	_depthAttachmentPixelFormat = MTLPixelFormatInvalid;
 	_stencilAttachmentPixelFormat = MTLPixelFormatInvalid;
-	_alphaToCoverageEnabled = NO;
-	_alphaToOneEnabled = NO;
+	_sampleCount = 1;
 	_rasterizationEnabled = YES;
 	_inputPrimitiveTopology = MTLPrimitiveTopologyClassUnspecified;
-	_rasterSampleCount = 1;
+	_rasterSampleCount = 1; // good guess; TODO: check the actual default
 	_maxTessellationFactor = 16;
-	_tessellationFactorScaleEnabled = NO;
 	_tessellationFactorFormat = MTLTessellationFactorFormatHalf;
 	_tessellationControlPointIndexType = MTLTessellationControlPointIndexTypeNone;
 	_tessellationFactorStepFunction = MTLTessellationFactorStepFunctionConstant;
 	_tessellationOutputWindingOrder = MTLWindingClockwise;
 	_tessellationPartitionMode = MTLTessellationPartitionModePow2;
-	_supportIndirectCommandBuffers = NO;
-	_maxVertexAmplificationCount = 1;
-	_supportAddingVertexBinaryFunctions = NO;
-	_supportAddingFragmentBinaryFunctions = NO;
-	_binaryArchives = nil;
-	_vertexLinkedFunctions = nil;
-	_fragmentLinkedFunctions = nil;
 	_fragmentPreloadedLibraries = [NSArray new];
 	_vertexPreloadedLibraries = [NSArray new];
-	_label = nil;
-}
-
-// sampleCount is the older name of rasterSampleCount; the two are the same setting
-- (NSUInteger)sampleCount
-{
-	return _rasterSampleCount;
-}
-
-- (void)setSampleCount:(NSUInteger)sampleCount
-{
-	_rasterSampleCount = sampleCount;
 }
 
 - (void)_doDealloc
@@ -143,6 +118,7 @@
 	copy->_colorAttachments = [_colorAttachments copy];
 	copy.depthAttachmentPixelFormat = _depthAttachmentPixelFormat;
 	copy.stencilAttachmentPixelFormat = _stencilAttachmentPixelFormat;
+	copy.sampleCount = _sampleCount;
 	copy.alphaToCoverageEnabled = _alphaToCoverageEnabled;
 	copy.alphaToOneEnabled = _alphaToOneEnabled;
 	copy.rasterizationEnabled = _rasterizationEnabled;
@@ -228,7 +204,7 @@ MTL_UNSUPPORTED_CLASS
 		((MTLFunctionInternal*)_fragmentFunction).function,
 		_maxVertexCallStackDepth,
 		_maxFragmentCallStackDepth,
-		(_vertexDescriptor == nil) ? std::nullopt : std::make_optional([_vertexDescriptor asIndiumDescriptor]),
+		std::nullopt, // TODO
 		[_vertexBuffers asIndiumDescriptors],
 		[_fragmentBuffers asIndiumDescriptors],
 		[_colorAttachments asContiguousIndiumDescriptors],
@@ -281,12 +257,7 @@ MTL_UNSUPPORTED_CLASS
 {
 	self = [super init];
 	if (self != nil) {
-		_dict = [NSMutableDictionary new];
-		for (NSNumber* key in dictionary) {
-			MTLRenderPipelineColorAttachmentDescriptor* copied = [dictionary[key] copy];
-			_dict[key] = copied;
-			[copied release];
-		}
+		_dict = [dictionary mutableCopy];
 	}
 	return self;
 }
@@ -308,13 +279,7 @@ MTL_UNSUPPORTED_CLASS
 -    (void)setObject: (MTLRenderPipelineColorAttachmentDescriptor*)desc
   atIndexedSubscript: (NSUInteger)index
 {
-	if (desc == nil) {
-		[_dict removeObjectForKey: @(index)];
-	} else {
-		MTLRenderPipelineColorAttachmentDescriptor* copied = [desc copy];
-		_dict[@(index)] = copied;
-		[copied release];
-	}
+	_dict[@(index)] = desc;
 }
 
 #else
@@ -347,18 +312,12 @@ MTL_UNSUPPORTED_CLASS
 
 - (std::vector<Indium::RenderPipelineColorAttachmentDescriptor>)asContiguousIndiumDescriptors
 {
-	// Keep attachment N at index N, as the render pass does. A slot that was never configured
-	// has MTLPixelFormatInvalid, which Indium treats as no attachment.
-	auto indexed = [self asIndiumDescriptors];
+	auto tmp1 = [self asIndiumDescriptors];
+	std::map<size_t, Indium::RenderPipelineColorAttachmentDescriptor> tmp2(tmp1.begin(), tmp1.end());
 	std::vector<Indium::RenderPipelineColorAttachmentDescriptor> result;
-	Indium::RenderPipelineColorAttachmentDescriptor unused {};
-	unused.pixelFormat = Indium::PixelFormat::Invalid;
 
-	for (const auto& [index, value]: indexed) {
-		if (index >= result.size()) {
-			result.resize(index + 1, unused);
-		}
-		result[index] = value;
+	for (const auto& [key, value]: tmp2) {
+		result.push_back(value);
 	}
 
 	return result;
@@ -463,17 +422,6 @@ MTL_UNSUPPORTED_CLASS
 @synthesize state = _state;
 @synthesize device = _device;
 @synthesize label = _label;
-
-const std::shared_ptr<Indium::RenderPipelineState>& MTLRenderPipelineStateGetIndium(id<MTLRenderPipelineState> object)
-{
-	static const std::shared_ptr<Indium::RenderPipelineState> none;
-	static const Class internalClass = [MTLRenderPipelineStateInternal class];
-
-	if (!MTLObjectIsInstanceOf(object, internalClass)) {
-		return none;
-	}
-	return ((MTLRenderPipelineStateInternal*)object)->_state;
-}
 
 - (instancetype)initWithState: (std::shared_ptr<Indium::RenderPipelineState>)state
                        device: (id<MTLDevice>)device

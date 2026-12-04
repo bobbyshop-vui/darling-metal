@@ -73,12 +73,7 @@ MTL_UNSUPPORTED_CLASS
 {
 	self = [super init];
 	if (self != nil) {
-		_dict = [NSMutableDictionary new];
-		for (NSNumber* key in dictionary) {
-			MTLPipelineBufferDescriptor* copied = [dictionary[key] copy];
-			_dict[key] = copied;
-			[copied release];
-		}
+		_dict = [dictionary mutableCopy];
 	}
 	return self;
 }
@@ -100,13 +95,7 @@ MTL_UNSUPPORTED_CLASS
 -    (void)setObject: (MTLPipelineBufferDescriptor*)desc
   atIndexedSubscript: (NSUInteger)index
 {
-	if (desc == nil) {
-		[_dict removeObjectForKey: @(index)];
-	} else {
-		MTLPipelineBufferDescriptor* copied = [desc copy];
-		_dict[@(index)] = copied;
-		[copied release];
-	}
+	_dict[@(index)] = desc;
 }
 
 #else

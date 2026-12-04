@@ -5,39 +5,16 @@
 #define _METAL_MTLRENDERCOMMANDENCODER_H_
 
 #import <Metal/MTLDefines.h>
-#import <Metal/MTLTypes.h>
-#import <Metal/MTLFence.h>
 #import <Foundation/Foundation.h>
 #import <Metal/MTLCommandEncoder.h>
-#import <Metal/MTLCounters.h>
 #import <Metal/MTLRenderPipeline.h>
 
 METAL_DECLARATIONS_BEGIN
 
 @protocol MTLBuffer;
-@protocol MTLResource;
-@protocol MTLHeap;
-@protocol MTLDepthStencilState;
 @protocol MTLRasterizationRateMap;
-@protocol MTLSamplerState;
 @protocol MTLTexture;
 @protocol MTLRenderPipelineState;
-
-// The arguments an indirect draw reads from its buffer.
-typedef struct {
-	uint32_t vertexCount;
-	uint32_t instanceCount;
-	uint32_t vertexStart;
-	uint32_t baseInstance;
-} MTLDrawPrimitivesIndirectArguments;
-
-typedef struct {
-	uint32_t indexCount;
-	uint32_t instanceCount;
-	uint32_t indexStart;
-	int32_t baseVertex;
-	uint32_t baseInstance;
-} MTLDrawIndexedPrimitivesIndirectArguments;
 
 @class MTLRenderPassColorAttachmentDescriptorArray;
 @class MTLRenderPassDepthAttachmentDescriptor;
@@ -46,14 +23,8 @@ typedef struct {
 @class MTLRenderPassColorAttachmentDescriptor;
 @class MTLRenderPassAttachmentDescriptor;
 
-
-typedef NS_OPTIONS(NSUInteger, MTLRenderStages) {
-	MTLRenderStageVertex = 1 << 0,
-	MTLRenderStageFragment = 1 << 1,
-	MTLRenderStageTile = 1 << 2,
-	MTLRenderStageObject = 1 << 3,
-	MTLRenderStageMesh = 1 << 4,
-};
+struct MTLSamplePosition;
+typedef struct MTLSamplePosition MTLSamplePosition;
 
 typedef NS_ENUM(NSUInteger, MTLLoadAction) {
 	MTLLoadActionDontCare = 0,
@@ -97,17 +68,6 @@ typedef NS_OPTIONS(NSUInteger, MTLCullMode) {
 	MTLCullModeBack = 2,
 };
 
-typedef NS_ENUM(NSUInteger, MTLDepthClipMode) {
-	MTLDepthClipModeClip = 0,
-	MTLDepthClipModeClamp = 1,
-};
-
-typedef NS_ENUM(NSUInteger, MTLVisibilityResultMode) {
-	MTLVisibilityResultModeDisabled = 0,
-	MTLVisibilityResultModeBoolean = 1,
-	MTLVisibilityResultModeCounting = 2,
-};
-
 typedef NS_ENUM(NSUInteger, MTLPrimitiveType) {
 	MTLPrimitiveTypePoint = 0,
 	MTLPrimitiveTypeLine = 1,
@@ -138,10 +98,10 @@ typedef struct MTLViewport {
 } MTLViewport;
 
 typedef struct MTLScissorRect {
-	NSUInteger x;
-	NSUInteger y;
-	NSUInteger width;
-	NSUInteger height;
+	size_t height;
+	size_t width;
+	size_t x;
+	size_t y;
 } MTLScissorRect;
 
 NS_INLINE
@@ -201,29 +161,6 @@ MTL_EXPORT
 @end
 
 MTL_EXPORT
-@interface MTLRenderPassSampleBufferAttachmentDescriptor : NSObject <NSCopying>
-
-@property(nullable, nonatomic, retain) id<MTLCounterSampleBuffer> sampleBuffer;
-// MTLCounterDontSample (the default) takes no sample. Where the device cannot tell the stages apart at the edges
-// of a pass, the start samples are taken when the pass begins and the end samples when it ends.
-@property(nonatomic) NSUInteger startOfVertexSampleIndex;
-@property(nonatomic) NSUInteger endOfVertexSampleIndex;
-@property(nonatomic) NSUInteger startOfFragmentSampleIndex;
-@property(nonatomic) NSUInteger endOfFragmentSampleIndex;
-
-@end
-
-MTL_EXPORT
-@interface MTLRenderPassSampleBufferAttachmentDescriptorArray : NSObject
-
-- (MTLRenderPassSampleBufferAttachmentDescriptor*)objectAtIndexedSubscript: (NSUInteger)attachmentIndex;
-
--    (void)setObject: (nullable MTLRenderPassSampleBufferAttachmentDescriptor*)attachment
-  atIndexedSubscript: (NSUInteger)attachmentIndex;
-
-@end
-
-MTL_EXPORT
 @interface MTLRenderPassDescriptor : NSObject <NSCopying>
 
 @property(readonly) MTLRenderPassColorAttachmentDescriptorArray* colorAttachments;
@@ -253,55 +190,16 @@ MTL_EXPORT
 
 @protocol MTLRenderCommandEncoder <MTLCommandEncoder>
 
-// Samples the counters of `sampleBuffer` into `sampleIndex` at this point in the encoder. Taking a sample inside
-// the pass is supported where -supportsCounterSampling: says so for the matching sampling point.
-- (void)sampleCountersInBuffer: (id<MTLCounterSampleBuffer>)sampleBuffer
-                 atSampleIndex: (NSUInteger)sampleIndex
-                   withBarrier: (BOOL)barrier;
-
 - (void)setRenderPipelineState: (id<MTLRenderPipelineState>)pipelineState;
 - (void)setTriangleFillMode: (MTLTriangleFillMode)fillMode;
 - (void)setFrontFacingWinding: (MTLWinding)frontFacingWinding;
 - (void)setCullMode: (MTLCullMode)cullMode;
-- (void)setDepthClipMode: (MTLDepthClipMode)depthClipMode;
 - (void)setViewport: (MTLViewport)viewport;
 - (void)setViewports: (const MTLViewport*)viewports
                count: (NSUInteger)count;
 - (void)setScissorRect: (MTLScissorRect)rect;
 - (void)setScissorRects: (const MTLScissorRect*)scissorRects
                   count: (NSUInteger)count;
-- (void)setBlendColorRed: (float)red
-                   green: (float)green
-                    blue: (float)blue
-                   alpha: (float)alpha;
-- (void)setStencilReferenceValue: (uint32_t)refValue;
-- (void)setStencilFrontReferenceValue: (uint32_t)frontReferenceValue
-                   backReferenceValue: (uint32_t)backReferenceValue;
-- (void)setColorStoreAction: (MTLStoreAction)storeAction
-                    atIndex: (NSUInteger)colorAttachmentIndex;
-- (void)setDepthStoreAction: (MTLStoreAction)storeAction;
-- (void)setStencilStoreAction: (MTLStoreAction)storeAction;
-- (void)setColorStoreActionOptions: (MTLStoreActionOptions)storeActionOptions
-                           atIndex: (NSUInteger)colorAttachmentIndex;
-- (void)setDepthStoreActionOptions: (MTLStoreActionOptions)storeActionOptions;
-- (void)setStencilStoreActionOptions: (MTLStoreActionOptions)storeActionOptions;
-- (void)setDepthBias: (float)depthBias
-          slopeScale: (float)slopeScale
-               clamp: (float)clamp;
-- (void)setDepthStencilState: (id<MTLDepthStencilState>)state;
-- (void)memoryBarrierWithScope: (MTLBarrierScope)scope
-                   afterStages: (MTLRenderStages)after
-                  beforeStages: (MTLRenderStages)before;
-
-/* Updates `fence` once the work of the `stages` of the commands encoded so far has finished. */
-- (void)updateFence: (id<MTLFence>)fence
-        afterStages: (MTLRenderStages)stages;
-
-/* Holds the `stages` of the commands encoded after this call back until the work the fence was updated after in earlier encoders has finished. */
-- (void)waitForFence: (id<MTLFence>)fence
-        beforeStages: (MTLRenderStages)stages;
-- (void)setVisibilityResultMode: (MTLVisibilityResultMode)mode
-                          offset: (NSUInteger)offset;
 
 - (void)setVertexBuffer: (id<MTLBuffer>)buffer
                  offset: (NSUInteger)offset
@@ -317,24 +215,6 @@ MTL_EXPORT
                 length: (NSUInteger)length
                atIndex: (NSUInteger)index;
 
-- (void)setVertexTexture: (id<MTLTexture>)texture
-                atIndex: (NSUInteger)index;
-- (void)setVertexTextures: (const id<MTLTexture>*)textures
-                withRange: (NSRange)range;
-
-- (void)setVertexSamplerState: (id<MTLSamplerState>)sampler
-                      atIndex: (NSUInteger)index;
-- (void)setVertexSamplerStates: (const id<MTLSamplerState>*)samplers
-                      withRange: (NSRange)range;
-- (void)setVertexSamplerState: (id<MTLSamplerState>)sampler
-                   lodMinClamp: (float)lodMinClamp
-                   lodMaxClamp: (float)lodMaxClamp
-                      atIndex: (NSUInteger)index;
-- (void)setVertexSamplerStates: (const id<MTLSamplerState>*)samplers
-                   lodMinClamps: (const float*)lodMinClamps
-                   lodMaxClamps: (const float*)lodMaxClamps
-                      withRange: (NSRange)range;
-
 - (void)setFragmentBuffer: (id<MTLBuffer>)buffer
                    offset: (NSUInteger)offset
                   atIndex: (NSUInteger)index;
@@ -348,24 +228,6 @@ MTL_EXPORT
 - (void)setFragmentBytes: (const void*)bytes
                   length: (NSUInteger)length
                  atIndex: (NSUInteger)index;
-
-- (void)setFragmentTexture: (id<MTLTexture>)texture
-                  atIndex: (NSUInteger)index;
-- (void)setFragmentTextures: (const id<MTLTexture>*)textures
-                  withRange: (NSRange)range;
-
-- (void)setFragmentSamplerState: (id<MTLSamplerState>)sampler
-                        atIndex: (NSUInteger)index;
-- (void)setFragmentSamplerStates: (const id<MTLSamplerState>*)samplers
-                        withRange: (NSRange)range;
-- (void)setFragmentSamplerState: (id<MTLSamplerState>)sampler
-                     lodMinClamp: (float)lodMinClamp
-                     lodMaxClamp: (float)lodMaxClamp
-                        atIndex: (NSUInteger)index;
-- (void)setFragmentSamplerStates: (const id<MTLSamplerState>*)samplers
-                     lodMinClamps: (const float*)lodMinClamps
-                     lodMaxClamps: (const float*)lodMaxClamps
-                        withRange: (NSRange)range;
 
 - (void)drawPrimitives: (MTLPrimitiveType)primitiveType
            vertexStart: (NSUInteger)vertexStart
@@ -403,40 +265,6 @@ MTL_EXPORT
                     indexType: (MTLIndexType)indexType
                   indexBuffer: (id<MTLBuffer>)indexBuffer
             indexBufferOffset: (NSUInteger)indexBufferOffset;
-
-- (void)drawPrimitives: (MTLPrimitiveType)primitiveType
-         indirectBuffer: (id<MTLBuffer>)indirectBuffer
-   indirectBufferOffset: (NSUInteger)indirectBufferOffset;
-
-- (void)drawIndexedPrimitives: (MTLPrimitiveType)primitiveType
-                    indexType: (MTLIndexType)indexType
-                  indexBuffer: (id<MTLBuffer>)indexBuffer
-            indexBufferOffset: (NSUInteger)indexBufferOffset
-               indirectBuffer: (id<MTLBuffer>)indirectBuffer
-         indirectBufferOffset: (NSUInteger)indirectBufferOffset;
-
-// The resources the draws that follow use through an argument buffer or a heap. Every resource is resident
-// here; the declaration tells the encoder what to order the work by.
-- (void)useResource: (id<MTLResource>)resource
-              usage: (MTLResourceUsage)usage;
-- (void)useResources: (const id<MTLResource> __nonnull [__nonnull])resources
-               count: (NSUInteger)count
-               usage: (MTLResourceUsage)usage;
-- (void)useResource: (id<MTLResource>)resource
-              usage: (MTLResourceUsage)usage
-             stages: (MTLRenderStages)stages;
-- (void)useResources: (const id<MTLResource> __nonnull [__nonnull])resources
-               count: (NSUInteger)count
-               usage: (MTLResourceUsage)usage
-              stages: (MTLRenderStages)stages;
-- (void)useHeap: (id<MTLHeap>)heap;
-- (void)useHeaps: (const id<MTLHeap> __nonnull [__nonnull])heaps
-           count: (NSUInteger)count;
-- (void)useHeap: (id<MTLHeap>)heap
-         stages: (MTLRenderStages)stages;
-- (void)useHeaps: (const id<MTLHeap> __nonnull [__nonnull])heaps
-           count: (NSUInteger)count
-          stages: (MTLRenderStages)stages;
 
 @end
 

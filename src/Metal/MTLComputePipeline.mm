@@ -19,7 +19,6 @@
 		_computeFunction = nil;
 		_threadGroupSizeIsMultipleOfThreadExecutionWidth = NO;
 		_maxTotalThreadsPerThreadgroup = 0; // this indicates to Indium that we haven't changed it from the default; TODO: check what the actual default is
-		_requiredThreadsPerThreadgroup = MTLSizeMake(0, 0, 0);
 		_maxCallStackDepth = 1;
 		_stageInputDescriptor = nil;
 		_buffers = [MTLPipelineBufferDescriptorArray new];
@@ -54,7 +53,6 @@
 	copy.computeFunction = self.computeFunction;
 	copy.threadGroupSizeIsMultipleOfThreadExecutionWidth = self.threadGroupSizeIsMultipleOfThreadExecutionWidth;
 	copy.maxTotalThreadsPerThreadgroup = self.maxTotalThreadsPerThreadgroup;
-	copy.requiredThreadsPerThreadgroup = self.requiredThreadsPerThreadgroup;
 	copy.maxCallStackDepth = self.maxCallStackDepth;
 	copy.stageInputDescriptor = self.stageInputDescriptor;
 	[copy->_buffers release];
@@ -84,7 +82,6 @@
 	self.computeFunction = nil;
 	self.threadGroupSizeIsMultipleOfThreadExecutionWidth = NO;
 	self.maxTotalThreadsPerThreadgroup = 0; // TODO: check what the actual default is
-	self.requiredThreadsPerThreadgroup = MTLSizeMake(0, 0, 0);
 	self.maxCallStackDepth = 1;
 	self.stageInputDescriptor = nil;
 	[_buffers release];
@@ -102,7 +99,6 @@
 @dynamic computeFunction;
 @dynamic threadGroupSizeIsMultipleOfThreadExecutionWidth;
 @dynamic maxTotalThreadsPerThreadgroup;
-@dynamic requiredThreadsPerThreadgroup;
 @dynamic maxCallStackDepth;
 @dynamic stageInputDescriptor;
 @dynamic buffers;
@@ -138,7 +134,6 @@ MTL_UNSUPPORTED_CLASS
 		nullptr, // TODO
 		static_cast<bool>(_supportAddingBinaryFunctions),
 		{}, // TODO
-		MTLSizeToIndium(_requiredThreadsPerThreadgroup),
 	};
 }
 
@@ -152,17 +147,6 @@ MTL_UNSUPPORTED_CLASS
 
 @synthesize device = _device;
 @synthesize state = _pso;
-
-const std::shared_ptr<Indium::ComputePipelineState>& MTLComputePipelineStateGetIndium(id<MTLComputePipelineState> object)
-{
-	static const std::shared_ptr<Indium::ComputePipelineState> none;
-	static const Class internalClass = [MTLComputePipelineStateInternal class];
-
-	if (!MTLObjectIsInstanceOf(object, internalClass)) {
-		return none;
-	}
-	return ((MTLComputePipelineStateInternal*)object)->_pso;
-}
 @synthesize label = _label;
 
 - (instancetype)initWithState: (std::shared_ptr<Indium::ComputePipelineState>)state
@@ -220,12 +204,6 @@ const std::shared_ptr<Indium::ComputePipelineState>& MTLComputePipelineStateGetI
 	return _pso->maxTotalThreadsPerThreadgroup();
 }
 
-- (MTLSize)requiredThreadsPerThreadgroup
-{
-	auto size = _pso->requiredThreadsPerThreadgroup();
-	return MTLSizeMake(size.width, size.height, size.depth);
-}
-
 - (NSUInteger)threadExecutionWidth
 {
 	return _pso->threadExecutionWidth();
@@ -244,7 +222,6 @@ const std::shared_ptr<Indium::ComputePipelineState>& MTLComputePipelineStateGetI
 #else
 
 @dynamic maxTotalThreadsPerThreadgroup;
-@dynamic requiredThreadsPerThreadgroup;
 @dynamic threadExecutionWidth;
 @dynamic staticThreadgroupMemoryLength;
 @dynamic device;

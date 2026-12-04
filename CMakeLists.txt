@@ -7,51 +7,8 @@ remove_sdk_framework(Metal)
 remove_sdk_framework(MetalKit)
 remove_sdk_framework(MetalPerformanceShaders)
 
-# mslc's sources and include directories. Metal.framework includes mslc's
-# header even when it is built without Metal support, so this is needed either way.
-include(deps/mslc/sources.cmake)
-
 if (BUILD_METAL)
 	add_subdirectory(deps/indium)
-
-	#
-	# mslc, an MSL to Vulkan SPIR-V compiler, linked into Metal.framework so that
-	# -[MTLDevice newLibraryWithSource:options:error:] has a front end to call.
-	#
-	# mslc's own CMakeLists.txt is deliberately not used. It builds a CLI driver
-	# and test programs, none of which belong in the guest, so the library
-	# sources and include directories come from the sources.cmake that mslc
-	# provides for embedders; the list therefore always matches the pinned
-	# revision.
-	#
-	# The public surface is a C ABI declared in deps/mslc/include/mslc/mslc.h, which
-	# is what Metal.framework includes. No C++ of mslc's is visible past it.
-	#
-	set(DYLIB_INSTALL_NAME "/usr/lib/darling/libmslc.dylib")
-	# 64-bit only: mslc uses 128-bit integers, which the 32-bit slice cannot compile. Metal loads
-	# the library when source is compiled instead of linking it, so its 32-bit slice does not
-	# need it (see MTLDevice.mm).
-	set(DARLING_LIB_64BIT_ONLY TRUE)
-	add_darling_library(mslc ${MSLC_LIBRARY_SOURCES})
-	set(DARLING_LIB_64BIT_ONLY FALSE)
-
-	install(TARGETS mslc DESTINATION libexec/darling/usr/lib/darling)
-
-	target_include_directories(mslc
-		PUBLIC ${MSLC_PUBLIC_INCLUDE_DIRS}
-		PRIVATE ${MSLC_PRIVATE_INCLUDE_DIRS}
-	)
-
-	set_target_properties(mslc PROPERTIES
-		CXX_STANDARD 17
-		CXX_STANDARD_REQUIRED ON
-		CXX_EXTENSIONS OFF
-	)
-
-	target_link_libraries(mslc PRIVATE
-		cxx
-		system
-	)
 endif()
 
 #
@@ -70,10 +27,8 @@ generate_sdk_framework(Metal
 
 if (BUILD_METAL)
 	set(METAL_LINK_INDIUM indium)
-	set(METAL_LINK_MSLC "")
 else()
 	set(METAL_LINK_INDIUM "")
-	set(METAL_LINK_MSLC "")
 endif()
 
 add_framework(Metal
@@ -85,61 +40,35 @@ add_framework(Metal
 	VERSION ${FRAMEWORK_VERSION}
 
 	SOURCES
-		src/Metal/MTLAccelerationStructure.mm
-		src/Metal/MTLAccelerationStructureDescriptor.mm
-		src/Metal/MTLAccelerationStructureGeometryDescriptor.mm
-		src/Metal/MTLArgument.mm
-		src/Metal/MTLArgumentDescriptor.mm
-		src/Metal/MTLBinaryArchive.mm
-		src/Metal/MTLBlitPass.mm
-		src/Metal/MTLBlitCommandEncoder.mm
+		src/Metal/Metal.mm
+		src/Metal/XcodeLazySymbols.mm
 		src/Metal/MTLBuffer.mm
 		src/Metal/MTLCaptureManager.mm
 		src/Metal/MTLCommandBuffer.mm
-		src/Metal/MTLParallelRenderCommandEncoder.mm
-		src/Metal/MTLCommandBufferDescriptor.mm
 		src/Metal/MTLCommandQueue.mm
 		src/Metal/MTLCompileOptions.mm
 		src/Metal/MTLComputeCommandEncoder.mm
 		src/Metal/MTLComputePipeline.mm
-		src/Metal/MTLCounters.mm
 		src/Metal/MTLDepthStencilDescriptor.mm
 		src/Metal/MTLDevice.mm
-		src/Metal/MTLDiagnostics.mm
 		src/Metal/MTLDrawable.mm
-		src/Metal/MTLEvent.mm
-		src/Metal/MTLFence.mm
 		src/Metal/MTLFunctionConstantValues.mm
-		src/Metal/MTLFunctionDescriptor.mm
-		src/Metal/MTLHeap.mm
-		src/Metal/MTLIndirectCommandBuffer.mm
-		src/Metal/MTLIntersectionFunctionTable.mm
-		src/Metal/MTLIOSurfaceCopy.mm
 		src/Metal/MTLLibrary.mm
-		src/Metal/MTLLinkedFunctions.mm
-		src/Metal/MTLMSLReflection.mm
 		src/Metal/MTLPipeline.mm
 		src/Metal/MTLRenderCommandEncoder.mm
 		src/Metal/MTLRenderPipeline.mm
-		src/Metal/MTLResidencySet.mm
 		src/Metal/MTLSamplerDescriptor.mm
-		src/Metal/MTLSamplerState.mm
-		src/Metal/MTLSharedEvent.mm
+		src/Metal/MTLStageInputOutputDescriptor.mm
 		src/Metal/MTLStencilDescriptor.mm
 		src/Metal/MTLTexture.mm
 		src/Metal/MTLTextureDescriptor.mm
-		src/Metal/MTLTileRenderPipeline.mm
 		src/Metal/MTLVertexDescriptor.mm
-		src/Metal/Metal.mm
 
 	DEPENDENCIES
 		system
 		objc
 		Foundation
-		IOSurface
-		IOKit
 		${METAL_LINK_INDIUM}
-		${METAL_LINK_MSLC}
 		cxx
 )
 
@@ -187,20 +116,16 @@ generate_sdk_framework(MetalKit
 	HEADER "include/MetalKit"
 )
 
-target_include_directories(Metal PRIVATE ${MSLC_PUBLIC_INCLUDE_DIRS})
-if (BUILD_METAL)
-	add_dependencies(Metal mslc)
-endif()
-
 add_framework(MetalKit
 	FAT
 	CURRENT_VERSION
 	VERSION ${FRAMEWORK_VERSION}
 
 	SOURCES
-		src/MetalKit/MTKModel.m
 		src/MetalKit/MTKTextureLoader.m
+		src/MetalKit/MTKTextureLoaderConstants.m
 		src/MetalKit/MTKView.m
+		src/MetalKit/XcodeLazySymbols.m
 
 	DEPENDENCIES
 		AppKit
@@ -209,8 +134,6 @@ add_framework(MetalKit
 		Foundation
 		Metal
 		QuartzCore
-		CoreGraphics
-		ImageIO
 )
 
 target_include_directories(MetalKit PUBLIC
@@ -242,7 +165,8 @@ add_framework(MetalPerformanceShaders
 	VERSION ${FRAMEWORK_VERSION}
 
 	SOURCES
-		src/MPSKernel.m
+		src/dummy.c
+		src/MetalPerformanceShaders/MPSImageGaussianBlur.m
 
 	DEPENDENCIES
 		system
@@ -253,8 +177,4 @@ add_framework(MetalPerformanceShaders
 
 target_include_directories(MetalPerformanceShaders PUBLIC
 	include
-)
-
-target_include_directories(MetalPerformanceShaders PRIVATE
-	private-include
 )

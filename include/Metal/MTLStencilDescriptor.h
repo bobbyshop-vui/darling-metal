@@ -4,7 +4,9 @@
 #ifndef _METAL_MTLSTENCILDESCRIPTOR_H_
 #define _METAL_MTLSTENCILDESCRIPTOR_H_
 
-// MTLStencilDescriptor and MTLStencilOperation are declared together with the depth-stencil descriptor.
-#import <Metal/MTLDepthStencilDescriptor.h>
+#import <Foundation/Foundation.h>
+
+@interface MTLStencilDescriptor : NSObject
+@end
 
 #endif // _METAL_MTLSTENCILDESCRIPTOR_H_

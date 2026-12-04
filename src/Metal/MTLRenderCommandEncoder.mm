@@ -5,15 +5,9 @@
 #import <Metal/stubs.h>
 #import <Metal/MTLTextureInternal.h>
 #import <Metal/MTLBufferInternal.h>
-#import <Metal/MTLCountersInternal.h>
 #import <Metal/MTLDevice.h>
-#import <Metal/MTLRasterizationRate.h>
 #import <Metal/MTLRenderPipelineInternal.h>
 #import <Metal/MTLTypesInternal.h>
-#import <Metal/MTLSamplerStateInternal.h>
-#import <Metal/MTLFenceInternal.h>
-#import <Metal/MTLResourceInternal.h>
-#import <Metal/MTLDepthStencilDescriptorInternal.h>
 
 #include <map>
 
@@ -102,11 +96,11 @@ MTL_UNSUPPORTED_CLASS
 - (Indium::RenderPassAttachmentDescriptor)asIndiumDescriptor
 {
 	return Indium::RenderPassAttachmentDescriptor {
-		MTLTextureGetIndium(_texture),
+		((MTLTextureInternal*)_texture).texture,
 		_level,
 		_slice,
 		_depthPlane,
-		MTLTextureGetIndium(_resolveTexture),
+		((MTLTextureInternal*)_resolveTexture).texture,
 		_resolveLevel,
 		_resolveSlice,
 		_resolveDepthPlane,
@@ -132,8 +126,6 @@ MTL_UNSUPPORTED_CLASS
 	if (self != nil) {
 		self.loadAction = MTLLoadActionDontCare;
 		self.storeAction = MTLStoreActionStore;
-		// documented default of MTLRenderPassColorAttachmentDescriptor.clearColor: opaque black
-		_clearColor = MTLClearColorMake(0, 0, 0, 1);
 	}
 	return self;
 }
@@ -315,12 +307,7 @@ MTL_UNSUPPORTED_CLASS
 {
 	self = [super init];
 	if (self != nil) {
-		_dict = [NSMutableDictionary new];
-		for (NSNumber* key in dictionary) {
-			MTLRenderPassColorAttachmentDescriptor* copied = [dictionary[key] copy];
-			_dict[key] = copied;
-			[copied release];
-		}
+		_dict = [dictionary mutableCopy];
 	}
 	return self;
 }
@@ -342,13 +329,7 @@ MTL_UNSUPPORTED_CLASS
 -    (void)setObject: (MTLRenderPassColorAttachmentDescriptor*)desc
   atIndexedSubscript: (NSUInteger)index
 {
-	if (desc == nil) {
-		[_dict removeObjectForKey: @(index)];
-	} else {
-		MTLRenderPassColorAttachmentDescriptor* copied = [desc copy];
-		_dict[@(index)] = copied;
-		[copied release];
-	}
+	_dict[@(index)] = desc;
 }
 
 #else
@@ -381,153 +362,16 @@ MTL_UNSUPPORTED_CLASS
 
 - (std::vector<Indium::RenderPassColorAttachmentDescriptor>)asContiguousIndiumDescriptors
 {
-	// Attachment N must stay at index N even when lower indices were never configured: a
-	// fragment shader's [[color(N)]] output goes to slot N. Unconfigured slots below the
-	// highest configured one are empty (no texture).
-	auto indexed = [self asIndiumDescriptors];
+	auto tmp1 = [self asIndiumDescriptors];
+	std::map<size_t, Indium::RenderPassColorAttachmentDescriptor> tmp2(tmp1.begin(), tmp1.end());
 	std::vector<Indium::RenderPassColorAttachmentDescriptor> result;
 
-	for (const auto& [index, value]: indexed) {
-		if (index >= result.size()) {
-			result.resize(index + 1);
-		}
-		result[index] = value;
+	for (const auto& [key, value]: tmp2) {
+		result.push_back(value);
 	}
 
 	return result;
 }
-
-#endif
-
-@end
-
-@implementation MTLRenderPassSampleBufferAttachmentDescriptor
-
-#if DARLING_METAL_ENABLED
-
-@synthesize sampleBuffer = _sampleBuffer;
-@synthesize startOfVertexSampleIndex = _startOfVertexSampleIndex;
-@synthesize endOfVertexSampleIndex = _endOfVertexSampleIndex;
-@synthesize startOfFragmentSampleIndex = _startOfFragmentSampleIndex;
-@synthesize endOfFragmentSampleIndex = _endOfFragmentSampleIndex;
-
-- (instancetype)init
-{
-	self = [super init];
-	if (self != nil) {
-		_startOfVertexSampleIndex = MTLCounterDontSample;
-		_endOfVertexSampleIndex = MTLCounterDontSample;
-		_startOfFragmentSampleIndex = MTLCounterDontSample;
-		_endOfFragmentSampleIndex = MTLCounterDontSample;
-	}
-	return self;
-}
-
-- (void)dealloc
-{
-	[(id)_sampleBuffer release];
-	[super dealloc];
-}
-
-- (id)copyWithZone: (NSZone*)zone
-{
-	MTLRenderPassSampleBufferAttachmentDescriptor* copy = [[MTLRenderPassSampleBufferAttachmentDescriptor allocWithZone: zone] init];
-	copy.sampleBuffer = _sampleBuffer;
-	copy.startOfVertexSampleIndex = _startOfVertexSampleIndex;
-	copy.endOfVertexSampleIndex = _endOfVertexSampleIndex;
-	copy.startOfFragmentSampleIndex = _startOfFragmentSampleIndex;
-	copy.endOfFragmentSampleIndex = _endOfFragmentSampleIndex;
-	return copy;
-}
-
-#else
-
-@dynamic sampleBuffer;
-@dynamic startOfVertexSampleIndex;
-@dynamic endOfVertexSampleIndex;
-@dynamic startOfFragmentSampleIndex;
-@dynamic endOfFragmentSampleIndex;
-
-MTL_UNSUPPORTED_CLASS
-
-#endif
-
-@end
-
-@implementation MTLRenderPassSampleBufferAttachmentDescriptorArray
-
-#if DARLING_METAL_ENABLED
-
-{
-	NSMutableDictionary<NSNumber*, MTLRenderPassSampleBufferAttachmentDescriptor*>* _dict;
-}
-
-- (instancetype)init
-{
-	self = [super init];
-	if (self != nil) {
-		_dict = [NSMutableDictionary new];
-	}
-	return self;
-}
-
-- (void)dealloc
-{
-	[_dict release];
-	[super dealloc];
-}
-
-- (MTLRenderPassSampleBufferAttachmentDescriptor*)objectAtIndexedSubscript: (NSUInteger)index
-{
-	if (!_dict[@(index)]) {
-		_dict[@(index)] = [[MTLRenderPassSampleBufferAttachmentDescriptor new] autorelease];
-	}
-	return [[_dict[@(index)] retain] autorelease];
-}
-
--    (void)setObject: (MTLRenderPassSampleBufferAttachmentDescriptor*)desc
-  atIndexedSubscript: (NSUInteger)index
-{
-	if (desc == nil) {
-		[_dict removeObjectForKey: @(index)];
-	} else {
-		MTLRenderPassSampleBufferAttachmentDescriptor* copied = [desc copy];
-		_dict[@(index)] = copied;
-		[copied release];
-	}
-}
-
-- (id)copyWithZone: (NSZone*)zone
-{
-	MTLRenderPassSampleBufferAttachmentDescriptorArray* copy = [[MTLRenderPassSampleBufferAttachmentDescriptorArray allocWithZone: zone] init];
-	[_dict enumerateKeysAndObjectsUsingBlock: ^(NSNumber* key, MTLRenderPassSampleBufferAttachmentDescriptor* value, BOOL* stop) {
-		MTLRenderPassSampleBufferAttachmentDescriptor* copied = [value copy];
-		copy->_dict[key] = copied;
-		[copied release];
-	}];
-	return copy;
-}
-
-- (std::unordered_map<size_t, Indium::RenderPassSampleBufferAttachmentDescriptor>)asIndiumAttachments
-{
-	__block std::unordered_map<size_t, Indium::RenderPassSampleBufferAttachmentDescriptor> result;
-	[_dict enumerateKeysAndObjectsUsingBlock: ^(NSNumber* key, MTLRenderPassSampleBufferAttachmentDescriptor* value, BOOL* stop) {
-		if (value.sampleBuffer != nil) {
-			result[key.unsignedIntegerValue] = Indium::RenderPassSampleBufferAttachmentDescriptor {
-				MTLCounterSampleBufferGetIndium(value.sampleBuffer),
-				value.startOfVertexSampleIndex,
-				value.endOfVertexSampleIndex,
-				value.startOfFragmentSampleIndex,
-				value.endOfFragmentSampleIndex,
-			};
-		}
-	}];
-	return result;
-}
-
-#else
-
-MTL_UNSUPPORTED_CLASS
 
 #endif
 
@@ -560,25 +404,6 @@ MTL_UNSUPPORTED_CLASS
 - (void)_doInit
 {
 	_colorAttachments = [MTLRenderPassColorAttachmentDescriptorArray new];
-	_sampleBufferAttachments = [MTLRenderPassSampleBufferAttachmentDescriptorArray new];
-}
-
-// Like the color attachments, the depth and stencil attachment descriptors always exist, so
-// that `descriptor.depthAttachment.texture = texture` configures the descriptor.
-- (MTLRenderPassDepthAttachmentDescriptor*)depthAttachment
-{
-	if (_depthAttachment == nil) {
-		_depthAttachment = [MTLRenderPassDepthAttachmentDescriptor new];
-	}
-	return _depthAttachment;
-}
-
-- (MTLRenderPassStencilAttachmentDescriptor*)stencilAttachment
-{
-	if (_stencilAttachment == nil) {
-		_stencilAttachment = [MTLRenderPassStencilAttachmentDescriptor new];
-	}
-	return _stencilAttachment;
 }
 
 - (void)_doDealloc
@@ -587,7 +412,8 @@ MTL_UNSUPPORTED_CLASS
 	[_depthAttachment release];
 	[_stencilAttachment release];
 	[_visibilityResultBuffer release];
-	[_rasterizationRateMap release];
+	// TODO: remove cast once we define MTLRasterizationRateMap
+	[(id<NSObject>)_rasterizationRateMap release];
 	[_sampleBufferAttachments release];
 }
 
@@ -622,8 +448,7 @@ MTL_UNSUPPORTED_CLASS
 	copy.tileHeight = _tileHeight;
 	copy.defaultRasterSampleCount = _defaultRasterSampleCount;
 	copy.rasterizationRateMap = _rasterizationRateMap;
-	[copy->_sampleBufferAttachments release];
-	copy->_sampleBufferAttachments = [_sampleBufferAttachments copy];
+	// TODO: sampleBufferAttachments
 }
 
 - (instancetype)copyWithZone: (NSZone*)zone
@@ -677,9 +502,9 @@ MTL_UNSUPPORTED_CLASS
 {
 	return Indium::RenderPassDescriptor {
 		[_colorAttachments asContiguousIndiumDescriptors],
-		(_depthAttachment.texture == nil) ? std::nullopt : std::make_optional([_depthAttachment asIndiumDescriptor]),
-		(_stencilAttachment.texture == nil) ? std::nullopt : std::make_optional([_stencilAttachment asIndiumDescriptor]),
-		MTLBufferGetIndium(_visibilityResultBuffer),
+		(_depthAttachment == nil) ? std::nullopt : std::make_optional([_depthAttachment asIndiumDescriptor]),
+		(_stencilAttachment == nil) ? std::nullopt : std::make_optional([_stencilAttachment asIndiumDescriptor]),
+		((MTLBufferInternal*)_visibilityResultBuffer).buffer,
 		_renderTargetArrayLength,
 		_imageblockSampleLength,
 		_threadgroupMemoryLength,
@@ -689,7 +514,7 @@ MTL_UNSUPPORTED_CLASS
 		_renderTargetWidth,
 		_renderTargetHeight,
 		nullptr, // TODO
-		[_sampleBufferAttachments asIndiumAttachments],
+		nullptr, // TODO
 		{}, // TODO
 	};
 }
@@ -728,25 +553,8 @@ MTL_UNSUPPORTED_CLASS
 // overridden methods
 //
 
-- (void)sampleCountersInBuffer: (id<MTLCounterSampleBuffer>)sampleBuffer
-                 atSampleIndex: (NSUInteger)sampleIndex
-                   withBarrier: (BOOL)barrier
-{
-	_encoder->sampleCounters(MTLCounterSampleBufferGetIndium(sampleBuffer), sampleIndex, barrier);
-}
-
 - (void)endEncoding
 {
-	// the Indium encoder lets go of what it was given, so nothing recorded is valid any more
-	_vertexBufferSlots.known = 0;
-	_fragmentBufferSlots.known = 0;
-	_vertexTextureSlots.known = 0;
-	_fragmentTextureSlots.known = 0;
-	_vertexSamplerSlots.known = 0;
-	_fragmentSamplerSlots.known = 0;
-	_pipelineStateKnown = NO;
-	_boundDepthStencilState.reset();
-	_depthStencilStateKnown = NO;
 	_encoder->endEncoding();
 }
 
@@ -756,13 +564,7 @@ MTL_UNSUPPORTED_CLASS
 
 - (void)setRenderPipelineState: (id<MTLRenderPipelineState>)pipelineState
 {
-	const auto& state = MTLRenderPipelineStateGetIndium(pipelineState);
-	if (_pipelineStateKnown && _boundPipelineState == state.get()) {
-		return;
-	}
-	_boundPipelineState = state.get();
-	_pipelineStateKnown = YES;
-	_encoder->setRenderPipelineState(state);
+	_encoder->setRenderPipelineState(((MTLRenderPipelineStateInternal*)pipelineState).state);
 }
 
 - (void)setTriangleFillMode: (MTLTriangleFillMode)fillMode
@@ -778,107 +580,6 @@ MTL_UNSUPPORTED_CLASS
 - (void)setCullMode: (MTLCullMode)cullMode
 {
 	_encoder->setCullMode(static_cast<Indium::CullMode>(cullMode));
-}
-
-- (void)setDepthClipMode: (MTLDepthClipMode)depthClipMode
-{
-	_encoder->setDepthClipMode(static_cast<Indium::DepthClipMode>(depthClipMode));
-}
-
-- (void)setBlendColorRed: (float)red
-                   green: (float)green
-                    blue: (float)blue
-                   alpha: (float)alpha
-{
-	_encoder->setBlendColor(red, green, blue, alpha);
-}
-
-- (void)setStencilReferenceValue: (uint32_t)refValue
-{
-	_encoder->setStencilReferenceValue(refValue);
-}
-
-- (void)setStencilFrontReferenceValue: (uint32_t)frontReferenceValue
-                   backReferenceValue: (uint32_t)backReferenceValue
-{
-	_encoder->setStencilReferenceValue(frontReferenceValue, backReferenceValue);
-}
-
-- (void)setColorStoreAction: (MTLStoreAction)storeAction
-                    atIndex: (NSUInteger)colorAttachmentIndex
-{
-	_encoder->setColorStoreAction(static_cast<Indium::StoreAction>(storeAction), colorAttachmentIndex);
-}
-
-- (void)setDepthStoreAction: (MTLStoreAction)storeAction
-{
-	_encoder->setDepthStoreAction(static_cast<Indium::StoreAction>(storeAction));
-}
-
-- (void)setStencilStoreAction: (MTLStoreAction)storeAction
-{
-	_encoder->setStencilStoreAction(static_cast<Indium::StoreAction>(storeAction));
-}
-
-- (void)setColorStoreActionOptions: (MTLStoreActionOptions)storeActionOptions
-                           atIndex: (NSUInteger)colorAttachmentIndex
-{
-	_encoder->setColorStoreActionOptions(static_cast<Indium::StoreActionOptions>(storeActionOptions), colorAttachmentIndex);
-}
-
-- (void)setDepthStoreActionOptions: (MTLStoreActionOptions)storeActionOptions
-{
-	_encoder->setDepthStoreActionOptions(static_cast<Indium::StoreActionOptions>(storeActionOptions));
-}
-
-- (void)setStencilStoreActionOptions: (MTLStoreActionOptions)storeActionOptions
-{
-	_encoder->setStencilStoreActionOptions(static_cast<Indium::StoreActionOptions>(storeActionOptions));
-}
-
-- (void)setDepthBias: (float)depthBias
-          slopeScale: (float)slopeScale
-               clamp: (float)clamp
-{
-	_encoder->setDepthBias(depthBias, slopeScale, clamp);
-}
-
-- (void)setDepthStencilState: (id<MTLDepthStencilState>)state
-{
-	const auto& indiumState = MTLDepthStencilStateGetIndium(state);
-	if (_depthStencilStateKnown && _boundDepthStencilState == indiumState) {
-		return;
-	}
-	_boundDepthStencilState = indiumState;
-	_depthStencilStateKnown = YES;
-	_encoder->setDepthStencilState(indiumState);
-}
-
-- (void)memoryBarrierWithScope: (MTLBarrierScope)scope
-                   afterStages: (MTLRenderStages)after
-                  beforeStages: (MTLRenderStages)before
-{
-	// MTLBarrierScope and MTLRenderStages have the same bit values as Indium's flags
-	_encoder->memoryBarrier(static_cast<Indium::BarrierScope>(scope), static_cast<Indium::RenderStages>(after), static_cast<Indium::RenderStages>(before));
-}
-
-- (void)updateFence: (id<MTLFence>)fence
-        afterStages: (MTLRenderStages)stages
-{
-	// MTLRenderStages has the same bit values as Indium's flags
-	_encoder->updateFence(MTLFenceGetIndium(fence), static_cast<Indium::RenderStages>(stages));
-}
-
-- (void)waitForFence: (id<MTLFence>)fence
-        beforeStages: (MTLRenderStages)stages
-{
-	_encoder->waitForFence(MTLFenceGetIndium(fence), static_cast<Indium::RenderStages>(stages));
-}
-
-- (void)setVisibilityResultMode: (MTLVisibilityResultMode)mode
-                          offset: (NSUInteger)offset
-{
-	_encoder->setVisibilityResultMode(static_cast<Indium::VisibilityResultMode>(mode), offset);
 }
 
 - (void)setViewport: (MTLViewport)viewport
@@ -915,11 +616,7 @@ MTL_UNSUPPORTED_CLASS
                  offset: (NSUInteger)offset
                 atIndex: (NSUInteger)index
 {
-	const auto& indiumBuffer = MTLBufferGetIndium(buffer);
-	if (_vertexBufferSlots.holds(index, indiumBuffer.get(), offset)) {
-		return;
-	}
-	_encoder->setVertexBuffer(indiumBuffer, offset, index);
+	_encoder->setVertexBuffer(((MTLBufferInternal*)buffer).buffer, offset, index);
 }
 
 - (void)setVertexBuffers: (const id<MTLBuffer>*)buffers
@@ -929,8 +626,7 @@ MTL_UNSUPPORTED_CLASS
 	std::vector<std::shared_ptr<Indium::Buffer>> tmp;
 	std::vector<size_t> tmp2(offsets, offsets + range.length);
 	for (size_t i = 0; i < range.length; ++i) {
-		tmp.push_back(MTLBufferGetIndium(buffers[i]));
-		_vertexBufferSlots.record(range.location + i, tmp.back().get(), offsets[i]);
+		tmp.push_back(((MTLBufferInternal*)buffers[i]).buffer);
 	}
 	_encoder->setVertexBuffers(tmp, tmp2, NSRangeToIndium(range));
 }
@@ -938,9 +634,6 @@ MTL_UNSUPPORTED_CLASS
 - (void)setVertexBufferOffset: (NSUInteger)offset
                       atIndex: (NSUInteger)index
 {
-	if (_vertexBufferSlots.holdsOffset(index, offset)) {
-		return;
-	}
 	_encoder->setVertexBufferOffset(offset, index);
 }
 
@@ -948,85 +641,14 @@ MTL_UNSUPPORTED_CLASS
                 length: (NSUInteger)length
                atIndex: (NSUInteger)index
 {
-	// the bytes go into a new buffer, so the slot no longer holds what was recorded for it
-	_vertexBufferSlots.forget(index);
 	_encoder->setVertexBytes(bytes, length, index);
-}
-
-- (void)setVertexTexture: (id<MTLTexture>)texture
-                atIndex: (NSUInteger)index
-{
-	const auto& indiumTexture = MTLTextureGetIndium(texture);
-	if (_vertexTextureSlots.holds(index, indiumTexture.get())) {
-		return;
-	}
-	_encoder->setVertexTexture(indiumTexture, index);
-}
-
-- (void)setVertexTextures: (const id<MTLTexture>*)textures
-                withRange: (NSRange)range
-{
-	std::vector<std::shared_ptr<Indium::Texture>> tmp;
-	for (size_t i = 0; i < range.length; ++i) {
-		tmp.push_back(MTLTextureGetIndium(textures[i]));
-		_vertexTextureSlots.record(range.location + i, tmp.back().get());
-	}
-	_encoder->setVertexTextures(tmp, NSRangeToIndium(range));
-}
-
-- (void)setVertexSamplerState: (id<MTLSamplerState>)sampler
-                      atIndex: (NSUInteger)index
-{
-	const auto& indiumSampler = MTLSamplerStateGetIndium(sampler);
-	if (_vertexSamplerSlots.holds(index, indiumSampler.get())) {
-		return;
-	}
-	_encoder->setVertexSamplerState(indiumSampler, index);
-}
-
-- (void)setVertexSamplerStates: (const id<MTLSamplerState>*)samplers
-                      withRange: (NSRange)range
-{
-	std::vector<std::shared_ptr<Indium::SamplerState>> tmp;
-	for (size_t i = 0; i < range.length; ++i) {
-		tmp.push_back(MTLSamplerStateGetIndium(samplers[i]));
-		_vertexSamplerSlots.record(range.location + i, tmp.back().get());
-	}
-	_encoder->setVertexSamplerStates(tmp, NSRangeToIndium(range));
-}
-
-- (void)setVertexSamplerState: (id<MTLSamplerState>)sampler
-                   lodMinClamp: (float)lodMinClamp
-                   lodMaxClamp: (float)lodMaxClamp
-                      atIndex: (NSUInteger)index
-{
-	// the slot gets a copy of the sampler with these clamps, not the sampler itself
-	_vertexSamplerSlots.forget(index);
-	_encoder->setVertexSamplerState(MTLSamplerStateGetIndium(sampler), lodMinClamp, lodMaxClamp, index);
-}
-
-- (void)setVertexSamplerStates: (const id<MTLSamplerState>*)samplers
-                   lodMinClamps: (const float*)lodMinClamps
-                   lodMaxClamps: (const float*)lodMaxClamps
-                      withRange: (NSRange)range
-{
-	std::vector<std::shared_ptr<Indium::SamplerState>> tmp;
-	for (size_t i = 0; i < range.length; ++i) {
-		tmp.push_back(MTLSamplerStateGetIndium(samplers[i]));
-	}
-	_vertexSamplerSlots.forget(range.location, range.length);
-	_encoder->setVertexSamplerStates(tmp, std::vector<float>(lodMinClamps, lodMinClamps + range.length), std::vector<float>(lodMaxClamps, lodMaxClamps + range.length), NSRangeToIndium(range));
 }
 
 - (void)setFragmentBuffer: (id<MTLBuffer>)buffer
                    offset: (NSUInteger)offset
                   atIndex: (NSUInteger)index
 {
-	const auto& indiumBuffer = MTLBufferGetIndium(buffer);
-	if (_fragmentBufferSlots.holds(index, indiumBuffer.get(), offset)) {
-		return;
-	}
-	_encoder->setFragmentBuffer(indiumBuffer, offset, index);
+	_encoder->setFragmentBuffer(((MTLBufferInternal*)buffer).buffer, offset, index);
 }
 
 - (void)setFragmentBuffers: (const id<MTLBuffer>*)buffers
@@ -1036,8 +658,7 @@ MTL_UNSUPPORTED_CLASS
 	std::vector<std::shared_ptr<Indium::Buffer>> tmp;
 	std::vector<size_t> tmp2(offsets, offsets + range.length);
 	for (size_t i = 0; i < range.length; ++i) {
-		tmp.push_back(MTLBufferGetIndium(buffers[i]));
-		_fragmentBufferSlots.record(range.location + i, tmp.back().get(), offsets[i]);
+		tmp.push_back(((MTLBufferInternal*)buffers[i]).buffer);
 	}
 	_encoder->setFragmentBuffers(tmp, tmp2, NSRangeToIndium(range));
 }
@@ -1045,9 +666,6 @@ MTL_UNSUPPORTED_CLASS
 - (void)setFragmentBufferOffset: (NSUInteger)offset
                         atIndex: (NSUInteger)index
 {
-	if (_fragmentBufferSlots.holdsOffset(index, offset)) {
-		return;
-	}
 	_encoder->setFragmentBufferOffset(offset, index);
 }
 
@@ -1055,75 +673,7 @@ MTL_UNSUPPORTED_CLASS
                   length: (NSUInteger)length
                  atIndex: (NSUInteger)index
 {
-	// the bytes go into a new buffer, so the slot no longer holds what was recorded for it
-	_fragmentBufferSlots.forget(index);
 	_encoder->setFragmentBytes(bytes, length, index);
-}
-
-- (void)setFragmentTexture: (id<MTLTexture>)texture
-                  atIndex: (NSUInteger)index
-{
-	const auto& indiumTexture = MTLTextureGetIndium(texture);
-	if (_fragmentTextureSlots.holds(index, indiumTexture.get())) {
-		return;
-	}
-	_encoder->setFragmentTexture(indiumTexture, index);
-}
-
-- (void)setFragmentTextures: (const id<MTLTexture>*)textures
-                  withRange: (NSRange)range
-{
-	// Indium takes this by non-const reference, unlike setVertexTextures.
-	std::vector<std::shared_ptr<Indium::Texture>> tmp;
-	for (size_t i = 0; i < range.length; ++i) {
-		tmp.push_back(MTLTextureGetIndium(textures[i]));
-		_fragmentTextureSlots.record(range.location + i, tmp.back().get());
-	}
-	_encoder->setFragmentTextures(tmp, NSRangeToIndium(range));
-}
-
-- (void)setFragmentSamplerState: (id<MTLSamplerState>)sampler
-                        atIndex: (NSUInteger)index
-{
-	const auto& indiumSampler = MTLSamplerStateGetIndium(sampler);
-	if (_fragmentSamplerSlots.holds(index, indiumSampler.get())) {
-		return;
-	}
-	_encoder->setFragmentSamplerState(indiumSampler, index);
-}
-
-- (void)setFragmentSamplerStates: (const id<MTLSamplerState>*)samplers
-                        withRange: (NSRange)range
-{
-	std::vector<std::shared_ptr<Indium::SamplerState>> tmp;
-	for (size_t i = 0; i < range.length; ++i) {
-		tmp.push_back(MTLSamplerStateGetIndium(samplers[i]));
-		_fragmentSamplerSlots.record(range.location + i, tmp.back().get());
-	}
-	_encoder->setFragmentSamplerStates(tmp, NSRangeToIndium(range));
-}
-
-- (void)setFragmentSamplerState: (id<MTLSamplerState>)sampler
-                     lodMinClamp: (float)lodMinClamp
-                     lodMaxClamp: (float)lodMaxClamp
-                        atIndex: (NSUInteger)index
-{
-	// the slot gets a copy of the sampler with these clamps, not the sampler itself
-	_fragmentSamplerSlots.forget(index);
-	_encoder->setFragmentSamplerState(MTLSamplerStateGetIndium(sampler), lodMinClamp, lodMaxClamp, index);
-}
-
-- (void)setFragmentSamplerStates: (const id<MTLSamplerState>*)samplers
-                     lodMinClamps: (const float*)lodMinClamps
-                     lodMaxClamps: (const float*)lodMaxClamps
-                        withRange: (NSRange)range
-{
-	std::vector<std::shared_ptr<Indium::SamplerState>> tmp;
-	for (size_t i = 0; i < range.length; ++i) {
-		tmp.push_back(MTLSamplerStateGetIndium(samplers[i]));
-	}
-	_fragmentSamplerSlots.forget(range.location, range.length);
-	_encoder->setFragmentSamplerStates(tmp, std::vector<float>(lodMinClamps, lodMinClamps + range.length), std::vector<float>(lodMaxClamps, lodMaxClamps + range.length), NSRangeToIndium(range));
 }
 
 - (void)drawPrimitives: (MTLPrimitiveType)primitiveType
@@ -1159,7 +709,7 @@ MTL_UNSUPPORTED_CLASS
                    baseVertex: (NSInteger)baseVertex
                  baseInstance: (NSUInteger)baseInstance
 {
-	_encoder->drawIndexedPrimitives(static_cast<Indium::PrimitiveType>(primitiveType), indexCount, static_cast<Indium::IndexType>(indexType), MTLBufferGetIndium(indexBuffer), indexBufferOffset, instanceCount, baseVertex, baseInstance);
+	_encoder->drawIndexedPrimitives(static_cast<Indium::PrimitiveType>(primitiveType), indexCount, static_cast<Indium::IndexType>(indexType), ((MTLBufferInternal*)indexBuffer).buffer, indexBufferOffset, instanceCount, baseVertex, baseInstance);
 }
 
 - (void)drawIndexedPrimitives: (MTLPrimitiveType)primitiveType
@@ -1169,7 +719,7 @@ MTL_UNSUPPORTED_CLASS
             indexBufferOffset: (NSUInteger)indexBufferOffset
                 instanceCount: (NSUInteger)instanceCount
 {
-	_encoder->drawIndexedPrimitives(static_cast<Indium::PrimitiveType>(primitiveType), indexCount, static_cast<Indium::IndexType>(indexType), MTLBufferGetIndium(indexBuffer), indexBufferOffset, instanceCount);
+	_encoder->drawIndexedPrimitives(static_cast<Indium::PrimitiveType>(primitiveType), indexCount, static_cast<Indium::IndexType>(indexType), ((MTLBufferInternal*)indexBuffer).buffer, indexBufferOffset, instanceCount);
 }
 
 - (void)drawIndexedPrimitives: (MTLPrimitiveType)primitiveType
@@ -1178,87 +728,7 @@ MTL_UNSUPPORTED_CLASS
                   indexBuffer: (id<MTLBuffer>)indexBuffer
             indexBufferOffset: (NSUInteger)indexBufferOffset
 {
-	_encoder->drawIndexedPrimitives(static_cast<Indium::PrimitiveType>(primitiveType), indexCount, static_cast<Indium::IndexType>(indexType), MTLBufferGetIndium(indexBuffer), indexBufferOffset);
-}
-
-- (void)drawPrimitives: (MTLPrimitiveType)primitiveType
-         indirectBuffer: (id<MTLBuffer>)indirectBuffer
-   indirectBufferOffset: (NSUInteger)indirectBufferOffset
-{
-	_encoder->drawPrimitives(static_cast<Indium::PrimitiveType>(primitiveType), MTLBufferGetIndium(indirectBuffer), indirectBufferOffset);
-}
-
-- (void)drawIndexedPrimitives: (MTLPrimitiveType)primitiveType
-                    indexType: (MTLIndexType)indexType
-                  indexBuffer: (id<MTLBuffer>)indexBuffer
-            indexBufferOffset: (NSUInteger)indexBufferOffset
-               indirectBuffer: (id<MTLBuffer>)indirectBuffer
-         indirectBufferOffset: (NSUInteger)indirectBufferOffset
-{
-	_encoder->drawIndexedPrimitives(static_cast<Indium::PrimitiveType>(primitiveType), static_cast<Indium::IndexType>(indexType), MTLBufferGetIndium(indexBuffer), indexBufferOffset, MTLBufferGetIndium(indirectBuffer), indirectBufferOffset);
-}
-
-// Every resource is resident for the GPU, so the residency itself needs nothing. What the draws that follow reach
-// through an argument buffer or a heap is not visible to Indium, so it is declared to the encoder, which orders
-// the work that uses those resources. A resource that is not tracked gets no ordering from it.
-- (void)useResource: (id<MTLResource>)resource
-              usage: (MTLResourceUsage)usage
-{
-	if (auto indiumResource = MTLResourceGetIndium(resource)) {
-		_encoder->useResource(std::move(indiumResource), static_cast<Indium::ResourceUsage>(usage));
-	}
-}
-
-- (void)useResources: (const id<MTLResource> __nonnull [__nonnull])resources
-               count: (NSUInteger)count
-               usage: (MTLResourceUsage)usage
-{
-	_encoder->useResources(MTLResourcesGetIndium(resources, count), static_cast<Indium::ResourceUsage>(usage));
-}
-
-- (void)useHeap: (id<MTLHeap>)heap
-{
-	if (auto& indiumHeap = MTLHeapGetIndium(heap)) {
-		_encoder->useHeap(indiumHeap);
-	}
-}
-
-- (void)useHeaps: (const id<MTLHeap> __nonnull [__nonnull])heaps
-           count: (NSUInteger)count
-{
-	_encoder->useHeaps(MTLHeapsGetIndium(heaps, count));
-}
-
-- (void)useResource: (id<MTLResource>)resource
-              usage: (MTLResourceUsage)usage
-             stages: (MTLRenderStages)stages
-{
-	if (auto indiumResource = MTLResourceGetIndium(resource)) {
-		_encoder->useResource(std::move(indiumResource), static_cast<Indium::ResourceUsage>(usage), static_cast<Indium::RenderStages>(stages));
-	}
-}
-
-- (void)useResources: (const id<MTLResource> __nonnull [__nonnull])resources
-               count: (NSUInteger)count
-               usage: (MTLResourceUsage)usage
-              stages: (MTLRenderStages)stages
-{
-	_encoder->useResources(MTLResourcesGetIndium(resources, count), static_cast<Indium::ResourceUsage>(usage), static_cast<Indium::RenderStages>(stages));
-}
-
-- (void)useHeap: (id<MTLHeap>)heap
-         stages: (MTLRenderStages)stages
-{
-	if (auto& indiumHeap = MTLHeapGetIndium(heap)) {
-		_encoder->useHeap(indiumHeap, static_cast<Indium::RenderStages>(stages));
-	}
-}
-
-- (void)useHeaps: (const id<MTLHeap> __nonnull [__nonnull])heaps
-           count: (NSUInteger)count
-          stages: (MTLRenderStages)stages
-{
-	_encoder->useHeaps(MTLHeapsGetIndium(heaps, count), static_cast<Indium::RenderStages>(stages));
+	_encoder->drawIndexedPrimitives(static_cast<Indium::PrimitiveType>(primitiveType), indexCount, static_cast<Indium::IndexType>(indexType), ((MTLBufferInternal*)indexBuffer).buffer, indexBufferOffset);
 }
 
 #else
